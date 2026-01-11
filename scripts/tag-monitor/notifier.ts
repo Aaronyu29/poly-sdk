@@ -4,6 +4,7 @@
  * Handles sending notifications to FWAlert webhook and Telegram
  */
 
+import { ProxyAgent } from 'undici';
 import { MonitorConfig } from './config.js';
 
 export interface GammaEvent {
@@ -25,7 +26,7 @@ export interface GammaEvent {
     question: string;
     slug: string;
     conditionId: string;
-    outcomePrices?: number[];
+    outcomePrices?: string | number[]; // Can be JSON string or array
     volume?: number;
   }>;
 }
@@ -107,7 +108,14 @@ function formatForTelegram(payload: NotificationPayload): string {
     // Show first 3 markets
     const marketsToShow = event.markets.slice(0, 3);
     for (const market of marketsToShow) {
-      const prices = market.outcomePrices || [];
+      // outcomePrices can be a JSON string or array, and values can be strings
+      let prices: number[] = [];
+      if (market.outcomePrices) {
+        const rawPrices = typeof market.outcomePrices === 'string'
+          ? JSON.parse(market.outcomePrices)
+          : market.outcomePrices;
+        prices = rawPrices.map((p: string | number) => Number(p));
+      }
       const yesPrice = prices[0] ? `${(prices[0] * 100).toFixed(0)}%` : 'N/A';
       lines.push(`  • ${escapeHtml(market.question)} (YES: ${yesPrice})`);
     }
@@ -140,13 +148,18 @@ async function sendToFWAlert(
   config: MonitorConfig,
   payload: NotificationPayload
 ): Promise<boolean> {
+  const data = formatForFWAlert(payload);
+
+  // Always print the JSON payload for debugging
+  console.log('\n📤 FWAlert JSON Payload:');
+  console.log(JSON.stringify(data, null, 2));
+
   if (!config.fwalertUrl) {
+    console.log('⚠️  FWAlert URL not configured, skipping send');
     return false;
   }
 
   try {
-    const data = formatForFWAlert(payload);
-
     const response = await fetch(config.fwalertUrl, {
       method: 'POST',
       headers: {
@@ -173,7 +186,8 @@ async function sendToFWAlert(
  */
 async function sendToTelegram(
   config: MonitorConfig,
-  payload: NotificationPayload
+  payload: NotificationPayload,
+  proxyAgent?: ProxyAgent
 ): Promise<boolean> {
   if (!config.tgBotToken || !config.tgChatId) {
     return false;
@@ -183,7 +197,7 @@ async function sendToTelegram(
     const message = formatForTelegram(payload);
     const url = `https://api.telegram.org/bot${config.tgBotToken}/sendMessage`;
 
-    const response = await fetch(url, {
+    const options: RequestInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -194,7 +208,14 @@ async function sendToTelegram(
         parse_mode: 'HTML',
         disable_web_page_preview: false,
       }),
-    });
+    };
+
+    // Add proxy if configured
+    if (proxyAgent) {
+      (options as any).dispatcher = proxyAgent;
+    }
+
+    const response = await fetch(url, options);
 
     const result = (await response.json()) as { ok: boolean; description?: string };
 
@@ -228,10 +249,13 @@ export async function sendNotification(
     timestamp: new Date().toISOString(),
   };
 
+  // Create proxy agent if configured
+  const proxyAgent = config.proxyUrl ? new ProxyAgent(config.proxyUrl) : undefined;
+
   // Send to both channels in parallel
   const [fwalertResult, telegramResult] = await Promise.all([
     sendToFWAlert(config, payload),
-    sendToTelegram(config, payload),
+    sendToTelegram(config, payload, proxyAgent),
   ]);
 
   return {
