@@ -572,17 +572,19 @@ export class MarketService {
     let clobMarket: Market | null = null;
     let gammaMarket: GammaMarket | null = null;
 
-    // Try CLOB first (authoritative for trading data)
+    // Try CLOB first (authoritative for trading data + provides slug hint)
     try {
       clobMarket = await this.getClobMarket(conditionId);
     } catch {
       // CLOB failed, continue to try Gamma
     }
 
-    // Always try Gamma for accurate slug and metadata (if available)
+    // Try Gamma for accurate metadata, using CLOB's slug as hint for fast lookup
     if (this.gammaApi) {
       try {
-        gammaMarket = await this.gammaApi.getMarketByConditionId(conditionId);
+        // Use slug from CLOB as hint for O(1) lookup instead of O(n) search
+        const slugHint = clobMarket?.marketSlug;
+        gammaMarket = await this.gammaApi.getMarketByConditionId(conditionId, slugHint);
       } catch {
         // Gamma failed
       }

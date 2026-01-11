@@ -408,19 +408,55 @@ export class GammaApiClient {
    * Get a single market by condition ID
    *
    * @param conditionId - The unique condition identifier
+   * @param slugHint - Optional slug hint from CLOB API to speed up lookup
    * @returns The market if found, null otherwise
    *
    * @remarks
-   * For more reliable market data by condition ID, prefer {@link ClobApiClient.getMarket}.
+   * The Gamma API's condition_id query parameter is unreliable.
+   * This method uses slug-based lookup when available (fast path),
+   * or falls back to searching through markets (slow path).
+   *
+   * For best performance, provide the slug hint from CLOB API's market_slug field.
    *
    * @example
    * ```typescript
+   * // Fast path with slug hint
+   * const market = await client.getMarketByConditionId('0x82ace55...', 'btc-price-market');
+   *
+   * // Slow path without hint (will search through markets)
    * const market = await client.getMarketByConditionId('0x82ace55...');
    * ```
    */
-  async getMarketByConditionId(conditionId: string): Promise<GammaMarket | null> {
-    const markets = await this.getMarkets({ conditionId, limit: 1 });
-    return markets[0] || null;
+  async getMarketByConditionId(
+    conditionId: string,
+    slugHint?: string
+  ): Promise<GammaMarket | null> {
+    const normalizedConditionId = conditionId.toLowerCase();
+
+    // Fast path: Use slug hint if provided
+    if (slugHint) {
+      const market = await this.getMarketBySlug(slugHint);
+      if (market && market.conditionId.toLowerCase() === normalizedConditionId) {
+        return market;
+      }
+    }
+
+    // Medium path: Try fetching a small batch and filtering
+    // Most active markets are in the first 100
+    const recentMarkets = await this.getMarkets({ limit: 100 });
+    const found = recentMarkets.find(
+      (m) => m.conditionId.toLowerCase() === normalizedConditionId
+    );
+    if (found) return found;
+
+    // Slow path: Search through more markets if not found
+    const activeMarkets = await this.getMarkets({ active: true, limit: 500 });
+    const foundActive = activeMarkets.find(
+      (m) => m.conditionId.toLowerCase() === normalizedConditionId
+    );
+    if (foundActive) return foundActive;
+
+    return null;
   }
 
   // ===== Event Queries =====
