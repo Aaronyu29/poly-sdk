@@ -2,6 +2,9 @@
  * 测试 SubgraphClient 功能
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 import { SubgraphClient } from '../../src/clients/subgraph.js';
 import { RateLimiter } from '../../src/core/rate-limiter.js';
 import { createUnifiedCache } from '../../src/core/unified-cache.js';

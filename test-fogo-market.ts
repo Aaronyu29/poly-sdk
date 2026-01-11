@@ -136,8 +136,13 @@ async function main() {
       slug: 'fogo-fdv-above-one-day-after-launch',
     });
 
+    let eventId: string | undefined;
+
     if (events.length > 0 && events[0].markets) {
-      const fogoEventMarkets = events[0].markets;
+      const fogoEvent = events[0];
+      eventId = fogoEvent.id;
+      const fogoEventMarkets = fogoEvent.markets;
+      console.log(`   Event ID: ${eventId}`);
       console.log(`   找到 ${fogoEventMarkets.length} 个 Fogo FDV 相关市场:\n`);
 
       // 按 groupItemThreshold 排序（价格阈值从低到高）
@@ -170,6 +175,35 @@ async function main() {
         console.log(`      YES: ${(price * 100).toFixed(1)}% | Volume: $${m.volume?.toLocaleString()}`);
         console.log('');
       }
+    }
+
+    // 6. 通过 Event ID 获取 Tags
+    console.log('\n6. 获取 Event Tags...\n');
+
+    if (eventId) {
+      // 使用 Gamma API: GET /events/{eventId}/tags
+      const tagsResponse = await fetch(`https://gamma-api.polymarket.com/events/${eventId}/tags`);
+      const tags = await tagsResponse.json() as Array<{
+        id: string;
+        label: string;
+        slug: string;
+        forceShow?: boolean;
+        isCarousel?: boolean;
+        createdAt: string;
+        updatedAt: string;
+      }>;
+
+      console.log(`   找到 ${tags.length} 个 Tags:\n`);
+      for (const tag of tags) {
+        console.log(`   🏷️  ${tag.label}`);
+        console.log(`      Slug: ${tag.slug}`);
+        console.log(`      ID: ${tag.id}`);
+        console.log(`      Force Show: ${tag.forceShow ?? false}`);
+        console.log(`      Created: ${new Date(tag.createdAt).toLocaleDateString()}`);
+        console.log('');
+      }
+    } else {
+      console.log('   无法获取 Tags（未找到 Event ID）');
     }
 
   } catch (error) {

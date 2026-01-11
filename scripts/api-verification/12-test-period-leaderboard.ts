@@ -4,6 +4,9 @@
  * - getWalletStatsByPeriod: 按时间段获取单个钱包统计
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 import { PolymarketSDK } from '../../src/index.js';
 
 const TEST_ADDRESS = '0x58c3f5d66c95d4c41b093fbdd2520e46b6c9de74';

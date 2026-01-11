@@ -12,6 +12,9 @@
  * - Holders: 端点是否可用
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 const DATA_API = 'https://data-api.polymarket.com';
 
 // 测试用户: simonbanza (活跃交易者)

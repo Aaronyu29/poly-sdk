@@ -5,6 +5,9 @@
  * 原则：Don't trust, verify
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 const CLOB_API = 'https://clob.polymarket.com';
 
 interface ApiEndpoint {

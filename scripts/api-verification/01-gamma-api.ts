@@ -5,6 +5,9 @@
  * 原则：Don't trust, verify
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 const GAMMA_API = 'https://gamma-api.polymarket.com';
 
 interface ApiEndpoint {

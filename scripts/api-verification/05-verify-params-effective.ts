@@ -2,6 +2,9 @@
  * 详细验证 - 确认参数确实生效（不只是返回 200）
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 const DATA_API = 'https://data-api.polymarket.com';
 
 // 获取一个有活动的用户 - 从排行榜

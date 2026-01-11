@@ -4,6 +4,9 @@
  * 验证 DataApiClient 新增的参数支持是否正确工作
  */
 
+// Proxy setup - must be first import
+import './proxy-setup.js';
+
 import { DataApiClient } from '../../src/clients/data-api.js';
 import { RateLimiter } from '../../src/core/rate-limiter.js';
 import { createUnifiedCache } from '../../src/core/unified-cache.js';
