@@ -18,6 +18,7 @@
 import { ProxyAgent } from 'undici';
 import { loadConfig, validateConfig, MonitorConfig, TagConfig } from './config.js';
 import { sendNotification, GammaEvent } from './notifier.js';
+import { logger } from './logger.js';
 
 // ========== State ==========
 
@@ -126,10 +127,10 @@ async function checkTagForNewEvents(
       }
 
       // This is a new event created after startup!
-      console.log(`\n🆕 New event detected: "${event.title}"`);
-      console.log(`   Tag: ${tag.name} (${tag.id})`);
-      console.log(`   Created: ${eventCreatedAt.toLocaleString()}`);
-      console.log(`   Markets: ${event.markets?.length || 0}`);
+      logger.info(`🆕 New event detected: "${event.title}"`);
+      logger.info(`   Tag: ${tag.name} (${tag.id})`);
+      logger.info(`   Created: ${eventCreatedAt.toLocaleString()}`);
+      logger.info(`   Markets: ${event.markets?.length || 0}`);
 
       // Send notification
       const result = await sendNotification(config, event, tag.id, tag.name);
@@ -146,7 +147,7 @@ async function checkTagForNewEvents(
       }
     }
   } catch (error) {
-    console.error(`✗ Error checking tag ${tag.name} (${tag.id}): ${(error as Error).message}`);
+    logger.error(`✗ Error checking tag ${tag.name} (${tag.id}): ${(error as Error).message}`);
   }
 
   return newEventsCount;
@@ -162,7 +163,7 @@ async function runMonitoringCycle(
   const enabledTags = config.tags.filter((t) => t.enabled);
 
   if (enabledTags.length === 0) {
-    console.log('⚠️  No enabled tags to monitor');
+    logger.warn('⚠️  No enabled tags to monitor');
     return;
   }
 
@@ -174,7 +175,7 @@ async function runMonitoringCycle(
   const totalNewEvents = results.reduce((sum, count) => sum + count, 0);
 
   if (totalNewEvents > 0) {
-    console.log(`\n📊 Cycle complete: ${totalNewEvents} new event(s) notified`);
+    logger.info(`📊 Cycle complete: ${totalNewEvents} new event(s) notified`);
   }
 }
 
@@ -191,12 +192,12 @@ async function initializeTagNames(
       const tagInfo = await fetchTagInfo(tag.id, proxyAgent);
       if (tagInfo) {
         tag.name = tagInfo.label;
-        console.log(`   ✓ Tag ${tag.id}: ${tag.name}`);
+        logger.info(`   ✓ Tag ${tag.id}: ${tag.name}`);
       } else {
-        console.log(`   ⚠️  Tag ${tag.id}: Could not fetch name, using default`);
+        logger.warn(`   ⚠️  Tag ${tag.id}: Could not fetch name, using default`);
       }
     } else {
-      console.log(`   ✓ Tag ${tag.id}: ${tag.name}`);
+      logger.info(`   ✓ Tag ${tag.id}: ${tag.name}`);
     }
   }
 }
@@ -205,20 +206,23 @@ async function initializeTagNames(
  * Main monitor loop
  */
 async function main(): Promise<void> {
-  console.log('═'.repeat(60));
-  console.log('  🔍 Polymarket Tag Monitor');
-  console.log('═'.repeat(60));
+  // Initialize logger
+  logger.init();
+
+  logger.info('═'.repeat(60));
+  logger.info('  🔍 Polymarket Tag Monitor');
+  logger.info('═'.repeat(60));
 
   // Load and validate config
   const config = loadConfig();
   const errors = validateConfig(config);
 
   if (errors.length > 0) {
-    console.error('\n❌ Configuration errors:');
+    logger.error('❌ Configuration errors:');
     for (const error of errors) {
-      console.error(`   - ${error}`);
+      logger.error(`   - ${error}`);
     }
-    console.error('\nPlease check your .env file.');
+    logger.error('Please check your .env file.');
     process.exit(1);
   }
 
@@ -226,34 +230,34 @@ async function main(): Promise<void> {
   let proxyAgent: ProxyAgent | undefined;
   if (config.proxyUrl) {
     proxyAgent = new ProxyAgent(config.proxyUrl);
-    console.log(`\n✓ Proxy configured: ${config.proxyUrl}`);
+    logger.info(`✓ Proxy configured: ${config.proxyUrl}`);
   }
 
   // Record startup time
   startupTime = new Date();
-  console.log(`\n✓ Startup time: ${startupTime.toLocaleString()}`);
-  console.log('  (Only events created after this time will trigger alerts)');
+  logger.info(`✓ Startup time: ${startupTime.toLocaleString()}`);
+  logger.info('  (Only events created after this time will trigger alerts)');
 
   // Initialize tag names
-  console.log('\n📋 Monitoring tags:');
+  logger.info('📋 Monitoring tags:');
   await initializeTagNames(config, proxyAgent);
 
   // Show notification channels
-  console.log('\n📢 Notification channels:');
+  logger.info('📢 Notification channels:');
   if (config.fwalertUrl) {
-    console.log(`   ✓ FWAlert: ${config.fwalertUrl.slice(0, 50)}...`);
+    logger.info(`   ✓ FWAlert: ${config.fwalertUrl.slice(0, 50)}...`);
   } else {
-    console.log('   ⚠️  FWAlert: Not configured');
+    logger.warn('   ⚠️  FWAlert: Not configured');
   }
   if (config.tgBotToken && config.tgChatId) {
-    console.log(`   ✓ Telegram: Chat ${config.tgChatId}`);
+    logger.info(`   ✓ Telegram: Chat ${config.tgChatId}`);
   } else {
-    console.log('   ⚠️  Telegram: Not configured');
+    logger.warn('   ⚠️  Telegram: Not configured');
   }
 
-  console.log(`\n⏱️  Poll interval: ${config.pollInterval} seconds`);
-  console.log('═'.repeat(60));
-  console.log('\n🚀 Starting monitor loop...\n');
+  logger.info(`⏱️  Poll interval: ${config.pollInterval} seconds`);
+  logger.info('═'.repeat(60));
+  logger.info('🚀 Starting monitor loop...');
 
   // Initial check
   await runMonitoringCycle(config, proxyAgent);
@@ -263,20 +267,20 @@ async function main(): Promise<void> {
 
   setInterval(async () => {
     const now = new Date();
-    console.log(`\n[${now.toLocaleTimeString()}] Checking for new events...`);
+    logger.info(`[${now.toLocaleTimeString()}] Checking for new events...`);
     await runMonitoringCycle(config, proxyAgent);
   }, intervalMs);
 
   // Keep process running
   process.on('SIGINT', () => {
-    console.log('\n\n👋 Shutting down monitor...');
-    console.log(`   Total events notified: ${notifiedEventIds.size}`);
+    logger.info('👋 Shutting down monitor...');
+    logger.info(`   Total events notified: ${notifiedEventIds.size}`);
     process.exit(0);
   });
 }
 
 // Run
 main().catch((error) => {
-  console.error('Fatal error:', error);
+  logger.error(`Fatal error: ${error}`);
   process.exit(1);
 });

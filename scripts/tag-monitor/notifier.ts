@@ -6,6 +6,7 @@
 
 import { ProxyAgent } from 'undici';
 import { MonitorConfig } from './config.js';
+import { logger } from './logger.js';
 
 export interface GammaEvent {
   id: string;
@@ -151,11 +152,10 @@ async function sendToFWAlert(
   const data = formatForFWAlert(payload);
 
   // Always print the JSON payload for debugging
-  console.log('\n📤 FWAlert JSON Payload:');
-  console.log(JSON.stringify(data, null, 2));
+  logger.json('📤 FWAlert JSON Payload:', data);
 
   if (!config.fwalertUrl) {
-    console.log('⚠️  FWAlert URL not configured, skipping send');
+    logger.warn('⚠️  FWAlert URL not configured, skipping send');
     return false;
   }
 
@@ -169,14 +169,14 @@ async function sendToFWAlert(
     });
 
     if (response.ok) {
-      console.log(`✓ FWAlert: Sent notification for "${payload.event.title}"`);
+      logger.info(`✓ FWAlert: Sent notification for "${payload.event.title}"`);
       return true;
     } else {
-      console.error(`✗ FWAlert: HTTP ${response.status} - ${await response.text()}`);
+      logger.error(`✗ FWAlert: HTTP ${response.status} - ${await response.text()}`);
       return false;
     }
   } catch (error) {
-    console.error(`✗ FWAlert: ${(error as Error).message}`);
+    logger.error(`✗ FWAlert: ${(error as Error).message}`);
     return false;
   }
 }
@@ -220,14 +220,14 @@ async function sendToTelegram(
     const result = (await response.json()) as { ok: boolean; description?: string };
 
     if (result.ok) {
-      console.log(`✓ Telegram: Sent notification for "${payload.event.title}"`);
+      logger.info(`✓ Telegram: Sent notification for "${payload.event.title}"`);
       return true;
     } else {
-      console.error(`✗ Telegram: ${result.description}`);
+      logger.error(`✗ Telegram: ${result.description}`);
       return false;
     }
   } catch (error) {
-    console.error(`✗ Telegram: ${(error as Error).message}`);
+    logger.error(`✗ Telegram: ${(error as Error).message}`);
     return false;
   }
 }
