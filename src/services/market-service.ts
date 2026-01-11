@@ -204,24 +204,41 @@ export class MarketService {
 
   /**
    * Get market from CLOB by condition ID
+   *
+   * OPTIMIZED: Uses direct fetch instead of ClobClient to avoid 21s timeout issue
    */
   async getClobMarket(conditionId: string): Promise<Market | null> {
     const cacheKey = `clob:market:${conditionId}`;
     return this.cache.getOrSet(cacheKey, CACHE_TTL.MARKET_INFO, async () => {
-      const client = await this.ensureInitialized();
       return this.rateLimiter.execute(ApiType.CLOB_API, async () => {
         try {
-          const market = await client.getMarket(conditionId);
-          if (!market || !market.tokens) {
+          // Direct fetch with 3s timeout (much faster than ClobClient's 21s)
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+          const response = await fetch(
+            `${CLOB_HOST}/markets/${conditionId}`,
+            { signal: controller.signal }
+          );
+
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            // 404 or other HTTP errors
             return null;
           }
+
+          const market = await response.json();
+
+          // Check if response is an error object (ClobClient bug workaround)
+          if (!market || 'error' in market || !market.tokens) {
+            return null;
+          }
+
           return this.normalizeClobMarket(market as ClobMarket);
         } catch (error) {
-          // Handle 404 "market not found" gracefully
-          if (error && typeof error === 'object' && 'status' in error && (error as { status: number }).status === 404) {
-            return null;
-          }
-          throw error;
+          // Handle timeout, network errors, etc.
+          return null;
         }
       });
     });
@@ -243,18 +260,35 @@ export class MarketService {
 
   /**
    * Get orderbook for a single token
+   *
+   * OPTIMIZED: Uses direct fetch instead of ClobClient
    */
   async getTokenOrderbook(tokenId: string): Promise<Orderbook> {
-    const client = await this.ensureInitialized();
     return this.rateLimiter.execute(ApiType.CLOB_API, async () => {
-      const book = await client.getOrderBook(tokenId) as OrderBookSummary;
+      try {
+        // Direct fetch with 3s timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-      const bids = (book.bids || [])
-        .map((l: { price: string; size: string }) => ({
-          price: parseFloat(l.price),
-          size: parseFloat(l.size),
-        }))
-        .sort((a, b) => b.price - a.price);
+        const response = await fetch(
+          `${CLOB_HOST}/book?token_id=${tokenId}`,
+          { signal: controller.signal }
+        );
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`Failed to fetch orderbook: ${response.status}`);
+        }
+
+        const book = await response.json() as OrderBookSummary;
+
+        const bids = (book.bids || [])
+          .map((l: { price: string; size: string }) => ({
+            price: parseFloat(l.price),
+            size: parseFloat(l.size),
+          }))
+          .sort((a, b) => b.price - a.price);
 
       const asks = (book.asks || [])
         .map((l: { price: string; size: string }) => ({
@@ -272,6 +306,9 @@ export class MarketService {
         market: book.market,
         hash: book.hash,
       };
+    } catch (error) {
+      throw error;
+    }
     });
   }
 
